@@ -383,6 +383,22 @@
         .tab-btn, .chip-btn, .sort-btn, .more-btn, .cov-mini, .cov-more, .count-cell, button.cov-cell { transition: none; }
         .tab-btn:active, .chip-btn:active, .sort-btn:active, .more-btn:active, .cov-mini:active, .cov-more:active, .count-cell:active, button.cov-cell:active { transform: none; }
       }
+
+      /* —— 转盘浏览 —— */
+      .wheel-wrap { margin-top: 12px; }
+      .wheel-stage { position: relative; width: min(92vw, 340px); height: min(92vw, 340px); margin: 6px auto 0; touch-action: none; cursor: grab; }
+      .wheel-stage:active { cursor: grabbing; }
+      .wheel-disc { position: absolute; inset: 0; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--card-shadow); }
+      .wheel-disc::before { content:""; position:absolute; inset:13%; border-radius:50%; border:1px dashed var(--coupon-line); }
+      .wheel-pointer { position:absolute; left:50%; top:-4px; transform:translateX(-50%); width:0; height:0; border-left:9px solid transparent; border-right:9px solid transparent; border-top:14px solid var(--coupon); z-index:3; }
+      .wheel-name { position:absolute; left:50%; top:50%; width:86px; margin-left:-43px; text-align:center; font-size:12px; line-height:1.3; color:var(--dim); transform-origin:center; pointer-events:none; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+      .wheel-name.sel { color:var(--coupon); font-weight:900; font-size:13px; }
+      .wheel-center { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:46%; text-align:center; z-index:2; pointer-events:none; }
+      .wheel-center .wc-name { font-family:var(--font-deal); font-size:16px; font-weight:900; line-height:1.35; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; }
+      .wheel-center .wc-sub { margin-top:4px; font-size:11px; color:var(--dim); }
+      .wheel-controls { display:flex; justify-content:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+      .wheel-detail { margin-top:12px; }
+      .wheel-hint { text-align:center; font-size:11px; color:var(--dim); margin-top:6px; }
     </style>
   </head>
   <body>
@@ -428,8 +444,16 @@
         { name: "美团", group: "本地生活", kind: "platform" },
         { name: "饿了么", group: "本地生活", kind: "platform" },
         { name: "大众点评", group: "本地生活", kind: "platform" },
+        { name: "得物", group: "购物电商", kind: "platform" },
+        { name: "快手商城", group: "购物电商", kind: "platform" },
+        { name: "苏宁易购", group: "购物电商", kind: "platform" },
+        { name: "京东外卖", group: "本地生活", kind: "platform" },
+        { name: "盒马", group: "本地生活", kind: "platform" },
         { name: "携程", group: "航旅出行", kind: "platform" },
         { name: "飞猪", group: "航旅出行", kind: "platform" },
+        { name: "12306", group: "航旅出行", kind: "platform" },
+        { name: "同程旅行", group: "航旅出行", kind: "platform" },
+        { name: "滴滴出行", group: "航旅出行", kind: "platform" },
         { name: "银行与U卡", group: "金融", kind: "category", channels: ["银行卡与开户", "U卡"] },
         { name: "Crypto与空投", group: "金融", kind: "category", channels: ["Crypto与空投"] },
         { name: "云服务与VPS", group: "云与软件", kind: "category", channels: ["VPS与云服务"] },
@@ -560,7 +584,8 @@
         showTraps: false,
         showArchive: false,
         expanded: {},
-        details: {}
+        details: {},
+        wheels: {}
       };
       var TABS = [
         { key: "today", label: "今日" },
@@ -755,6 +780,171 @@
           '</h2>' + (sub ? '<span class="sub">' + esc(sub) + "</span>" : "") + "</div>";
       }
 
+
+      /* ---------- 转盘浏览（名称排盘缘，每盘12个，慢速惯性吸附指针） ---------- */
+      var WHEEL_DATA = {};
+      var wheelTimers = [];
+      function wheelHtml(key, items) {
+        if (!items.length) return "";
+        WHEEL_DATA[key] = items;
+        if (!state.wheels[key]) state.wheels[key] = { batch: 0, idx: 0, rot: -90 };
+        var w = state.wheels[key];
+        var batches = Math.ceil(items.length / 12);
+        if (w.batch >= batches) w.batch = 0;
+        var slice = items.slice(w.batch * 12, w.batch * 12 + 12);
+        if (w.idx >= slice.length) w.idx = 0;
+        w.rot = -90 - w.idx * (360 / slice.length);
+        var names = slice.map(function (it, i) {
+          return '<span class="wheel-name' + (i === w.idx ? " sel" : "") + '" data-wname="' + i + '">' + esc(it.name) + "</span>";
+        }).join("");
+        var cur = slice[w.idx];
+        return '<div class="wheel-wrap" data-wheel="' + esc(key) + '">' +
+          '<div class="wheel-stage" role="slider" aria-label="转盘浏览，拨动旋转" tabindex="0">' +
+          '<div class="wheel-pointer" aria-hidden="true"></div><div class="wheel-disc"></div>' + names +
+          '<div class="wheel-center"><div class="wc-name">' + esc(cur.name) + '</div><div class="wc-sub">' + esc(cur.sub || "") + "</div></div></div>" +
+          '<div class="wheel-controls">' +
+          '<button type="button" class="more-btn" data-wact="prev" style="margin-top:0">上一个</button>' +
+          '<button type="button" class="more-btn" data-wact="next" style="margin-top:0">下一个</button>' +
+          (batches > 1 ? '<button type="button" class="more-btn" data-wact="batch" style="margin-top:0">换一批（第 ' + (w.batch + 1) + "/" + batches + " 批 · 共 " + items.length + " 条）</button>" : '<span class="wheel-hint">共 ' + items.length + " 条</span>") +
+          "</div>" +
+          '<p class="wheel-hint">手指拨动转盘慢慢转，停稳吸附指针；不拨时慢慢自转</p>' +
+          '<div class="wheel-detail">' + cur.html + "</div></div>";
+      }
+      function dealWheelItems(deals, opts) {
+        return deals.map(function (d) {
+          return { name: d.title, sub: d.platform + " · " + expiryLabel(d), html: dealCard(d, opts) };
+        });
+      }
+      function layoutWheel(wrap) {
+        var key = wrap.getAttribute("data-wheel");
+        var items = WHEEL_DATA[key] || [];
+        var w = state.wheels[key];
+        var slice = items.slice(w.batch * 12, w.batch * 12 + 12);
+        var stage = wrap.querySelector(".wheel-stage");
+        var R = stage.clientWidth / 2 - 34;
+        var step = 360 / Math.max(slice.length, 1);
+        wrap.querySelectorAll(".wheel-name").forEach(function (el) {
+          var i = Number(el.getAttribute("data-wname"));
+          var a = (w.rot + i * step) * Math.PI / 180;
+          el.style.transform = "translate(" + (Math.cos(a) * R) + "px," + (Math.sin(a) * R) + "px) translateY(-50%)";
+          el.classList.toggle("sel", i === w.idx);
+        });
+        var cur = slice[w.idx];
+        if (cur) {
+          wrap.querySelector(".wc-name").textContent = cur.name;
+          wrap.querySelector(".wc-sub").textContent = cur.sub || "";
+          var det = wrap.querySelector(".wheel-detail");
+          if (det.getAttribute("data-cur") !== String(w.batch) + ":" + w.idx) {
+            det.setAttribute("data-cur", String(w.batch) + ":" + w.idx);
+            det.innerHTML = cur.html;
+          }
+        }
+      }
+      function setWheelIdx(wrap, idx, animate) {
+        var key = wrap.getAttribute("data-wheel");
+        var items = WHEEL_DATA[key] || [];
+        var w = state.wheels[key];
+        var slice = items.slice(w.batch * 12, w.batch * 12 + 12);
+        var n = slice.length; if (!n) return;
+        idx = ((idx % n) + n) % n;
+        var step = 360 / n;
+        var target = -90 - idx * step;
+        while (target - w.rot > 180) target -= 360;
+        while (target - w.rot < -180) target += 360;
+        w.idx = idx;
+        if (!animate) { w.rot = target; layoutWheel(wrap); return; }
+        var from = w.rot, t0 = performance.now(), dur = 520;
+        (function anim(t) {
+          var k = Math.min(1, (t - t0) / dur);
+          var e = 1 - Math.pow(1 - k, 3);
+          w.rot = from + (target - from) * e;
+          layoutWheel(wrap);
+          if (k < 1 && wrap.isConnected) requestAnimationFrame(anim);
+        })(t0);
+      }
+      function initWheels() {
+        wheelTimers.forEach(function (t) { cancelAnimationFrame(t); });
+        wheelTimers = [];
+        var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        document.querySelectorAll("[data-wheel]").forEach(function (wrap) {
+          var key = wrap.getAttribute("data-wheel");
+          var w = state.wheels[key];
+          var stage = wrap.querySelector(".wheel-stage");
+          layoutWheel(wrap);
+          wrap.querySelectorAll("[data-wact]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var act = btn.getAttribute("data-wact");
+              if (act === "prev") setWheelIdx(wrap, w.idx - 1, true);
+              else if (act === "next") setWheelIdx(wrap, w.idx + 1, true);
+              else if (act === "batch") {
+                var batches = Math.ceil((WHEEL_DATA[key] || []).length / 12);
+                w.batch = (w.batch + 1) % batches; w.idx = 0; render();
+              }
+            });
+          });
+          var drag = null, vel = 0, lastT = 0, idleSince = Date.now();
+          function angOf(ev) {
+            var r = stage.getBoundingClientRect();
+            return Math.atan2(ev.clientY - (r.top + r.height / 2), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+          }
+          stage.addEventListener("pointerdown", function (ev) {
+            drag = angOf(ev); vel = 0; lastT = performance.now(); idleSince = Date.now();
+            stage.setPointerCapture(ev.pointerId);
+          });
+          stage.addEventListener("pointermove", function (ev) {
+            if (drag == null) return;
+            var a = angOf(ev), d = a - drag;
+            if (d > 180) d -= 360; if (d < -180) d += 360;
+            var now = performance.now();
+            vel = d / Math.max(now - lastT, 1) * 1000;
+            lastT = now; drag = a; w.rot += d; idleSince = Date.now();
+            var items = WHEEL_DATA[key] || [];
+            var n = Math.min(12, items.length - w.batch * 12);
+            var step = 360 / Math.max(n, 1);
+            w.idx = ((Math.round((-90 - w.rot) / step) % n) + n) % n;
+            layoutWheel(wrap);
+          });
+          function endDrag() {
+            if (drag == null) return;
+            drag = null; idleSince = Date.now();
+            var v = Math.max(-140, Math.min(140, vel));
+            (function inertia() {
+              if (!wrap.isConnected || drag != null) return;
+              if (Math.abs(v) > 6) {
+                w.rot += v / 60; v *= 0.94;
+                var items = WHEEL_DATA[key] || [];
+                var n = Math.min(12, items.length - w.batch * 12);
+                var step = 360 / Math.max(n, 1);
+                w.idx = ((Math.round((-90 - w.rot) / step) % n) + n) % n;
+                layoutWheel(wrap);
+                wheelTimers.push(requestAnimationFrame(inertia));
+              } else {
+                setWheelIdx(wrap, w.idx, true);
+              }
+            })();
+          }
+          stage.addEventListener("pointerup", endDrag);
+          stage.addEventListener("pointercancel", endDrag);
+          if (!reduced) {
+            var last = performance.now();
+            (function auto(t) {
+              if (!wrap.isConnected) return;
+              var dt = Math.min(t - last, 100); last = t;
+              if (drag == null && Date.now() - idleSince > 4000) {
+                w.rot += 2 * dt / 1000;
+                var items = WHEEL_DATA[key] || [];
+                var n = Math.min(12, items.length - w.batch * 12);
+                var step = 360 / Math.max(n, 1);
+                var idx = ((Math.round((-90 - w.rot) / step) % n) + n) % n;
+                if (idx !== w.idx) w.idx = idx;
+                layoutWheel(wrap);
+              }
+              wheelTimers.push(requestAnimationFrame(auto));
+            })(last);
+          }
+        });
+      }
+
       /* ---------- 今日页 ---------- */
       function countCell(value, label, key, alert) {
         var active = state.bucketFilter === key;
@@ -813,25 +1003,8 @@
           return ea - eb;
         }).slice(0, 5);
         if (mustDo.length > 0) {
-          h += '<section class="block" aria-label="今日必办">' + blockHead(ICONS.piggy, "今日必办", "截止最紧的先办") + '<div class="stack">';
-          mustDo.forEach(function (deal) {
-            var left = daysLeftLabel(deal);
-            var hot = left === "今天截止" || left === "已过期";
-            var bkt = bucketOfLocal(deal.expiresAt, Date.now());
-            var stamp = bkt === "today" ? "urgent" : bkt === "tomorrow" ? "tomorrow" : null;
-            var src = safeUrl(deal.sourceUrl);
-            h += '<article class="ticket">' + stubHtml(deal) + '<div class="ticket-tear" aria-hidden="true"></div>' +
-              '<div class="ticket-main compact">' +
-              '<div class="must-line1' + (stamp ? " has-stamp" : "") + '">' + worthBadge(deal.worth) +
-              '<span class="must-title">' + esc(deal.title) + "</span></div>" +
-              '<p class="must-line2"><span class="plat">' + esc(deal.platform) + '</span><span class="off">' + esc(deal.offer) + "</span></p>" +
-              '<div class="must-line3"><span class="exp' + (hot ? " expiry-breathe" : "") + '">' + esc(expiryLabel(deal)) + "</span>" +
-              (left ? '<span class="left' + (hot ? " hot" : "") + '">' + esc(left) + "</span>" : '<span class="long">长期</span>') +
-              '<span style="flex:1"></span>' +
-              (src ? '<a class="go-btn" href="' + esc(src) + '" target="_blank" rel="noreferrer" aria-label="去处理：' + esc(deal.title) + '">去处理 ↗</a>' : "") +
-              "</div></div>" + stampHtml(stamp) + '<span class="ticket-fold" aria-hidden="true"></span></article>';
-          });
-          h += "</div></section>";
+          h += '<section class="block" aria-label="今日必办">' + blockHead(ICONS.piggy, "今日必办", "截止最紧的先办 · 转盘拨动看") +
+            wheelHtml("mustdo", dealWheelItems(mustDo)) + "</section>";
         }
 
         /* 今日最新 */
@@ -840,7 +1013,7 @@
         var latest = board.latest.filter(function (d) { return !mustIds[d.id]; });
         if (latest.length > 0) {
           h += '<section class="block" aria-label="今日最新">' + blockHead(ICONS.yarn, "今日最新", "今天核实入库的情报");
-          h += limitedList("latest", latest, function (d) { return dealCard(d); });
+          h += wheelHtml("latest", dealWheelItems(latest));
           h += "</section>";
         }
         return h;
@@ -870,6 +1043,10 @@
               ? "「" + esc(state.platform) + "」暂时没有带价值估算的条目。"
               : state.channel === "全部" ? "暂时没有带价值估算的条目。" : "「" + esc(state.channel) + "」频道暂时没有带价值估算的条目。") + "</p>";
           } else {
+            h += wheelHtml("topvalue", f.topValue.map(function (deal, i) {
+              return { name: (i + 1) + ". " + deal.title, sub: deal.platform + " · ¥" + Number(deal.valueCny || 0).toLocaleString("zh-CN"), html: dealCard(deal) };
+            }));
+            if (false) {
             var expanded = !!state.expanded.topvalue;
             var visible = expanded ? f.topValue : f.topValue.slice(0, LIST_LIMIT);
             h += '<ol class="tv-list">';
@@ -888,6 +1065,7 @@
             if (f.topValue.length > LIST_LIMIT) {
               h += '<button type="button" class="more-btn" data-action="more" data-key="topvalue" aria-expanded="' + expanded + '">' +
                 (expanded ? "收起" : "展开更多（还有 " + (f.topValue.length - LIST_LIMIT) + " 条）") + "</button>";
+            }
             }
           }
           h += "</section>";
@@ -909,7 +1087,7 @@
               ? "「" + esc(state.platform) + "」在这一格暂时没有。"
               : state.channel === "全部" ? "这一格暂时没有。" : "「" + esc(state.channel) + "」频道在这一格暂时没有。") + "</p>";
           } else {
-            h += limitedList("bucket-" + bucket.key, bucket.deals, function (d) { return dealCard(d); });
+            h += wheelHtml("bucket-" + bucket.key, dealWheelItems(bucket.deals));
           }
           h += "</section>";
         });
@@ -921,7 +1099,7 @@
             zonesWithDeals.forEach(function (zone) {
               h += '<section class="block" aria-label="' + esc(zone.label) + '">' +
                 '<div class="block-head"><h2>' + esc(zone.label) + '</h2><span class="sub">' + zone.deals.length + " 条</span></div>";
-              h += limitedList("zone-" + zone.key, zone.deals, function (d) { return dealCard(d); });
+              h += wheelHtml("zone-" + zone.key, dealWheelItems(zone.deals));
               h += "</section>";
             });
             h += "</div>";
@@ -977,7 +1155,7 @@
             '<button type="button" class="collapse-head" data-action="toggle-traps" aria-expanded="' + state.showTraps + '">' +
             "<h2>陷阱 · 已剔除</h2>" + '<span class="sub">' + traps.length + " 条 · " + (state.showTraps ? "收起" : "展开看看") + "</span></button>";
           if (state.showTraps) {
-            h += '<div class="dim-wrap">' + limitedList("traps", traps, function (d) { return dealCard(d, { trapSection: true }); }) + "</div>";
+            h += '<div class="dim-wrap">' + wheelHtml("traps", dealWheelItems(traps, { trapSection: true })) + "</div>";
           }
           h += "</section>";
         }
@@ -987,19 +1165,18 @@
             "<h2>已结束 · 活动档案</h2>" + '<span class="sub">' + board.archive.length + " 条 · " + (state.showArchive ? "收起" : "展开看看") + "</span></button>";
           if (state.showArchive) {
             if (f.archive.length === 0) h += '<p class="empty-note">当前筛选下档案里没有条目。</p>';
-            else h += '<div class="dim-wrap">' + limitedList("archive", f.archive, function (d) { return dealCard(d, { archived: true }); }) + "</div>";
+            else h += '<div class="dim-wrap">' + wheelHtml("archive", dealWheelItems(f.archive, { archived: true })) + "</div>";
           }
           h += "</section>";
         }
         h += '<section class="block scroll-anchor" id="coverage-section" aria-label="常驻采集渠道">' +
           '<div class="block-head"><span class="ic" aria-hidden="true">' + ICONS.coin + "</span><h2>常驻采集渠道</h2>" +
-          '<span class="sub">16 个渠道 · 每轮必查公开优惠，不登录账号；没核实到的如实标未覆盖</span></div>';
-        COVERAGE_GROUP_ORDER.forEach(function (group) {
-          var entries = board.coverage.filter(function (c) { return c.group === group; });
-          if (entries.length === 0) return;
-          h += '<div class="cov-group"><h3>' + esc(group) + '</h3><div class="cov-grid">' +
-            entries.map(covCellHtml).join("") + "</div></div>";
-        });
+          '<span class="sub">24 个渠道 · 每轮必查公开优惠，不登录账号；没核实到的如实标未覆盖。「部分采集」= 公开页能看的已收录，领券页/专属价/会员价要登录 App，我们不登录账号，所以拿不到那部分</span></div>';
+        h += wheelHtml("coverage", board.coverage.map(function (cov) {
+          var chip = covChip(cov.status);
+          return { name: cov.platform, sub: cov.group + " · " + chip.label + " · 在板 " + cov.dealCount + " 条",
+                   html: '<div class="cov-grid">' + covCellHtml(cov) + "</div>" };
+        }));
         if (state.platform) {
           h += '<p class="filter-note"><span>正在只看「' + esc(state.platform) + '」的优惠，已切到「全部羊毛」按这个平台过滤。</span>' +
             '<button type="button" class="clear-btn" data-action="clear-platform" aria-label="清除平台筛选，看全部平台">看全部</button></p>';
@@ -1045,6 +1222,7 @@
         else if (state.tab === "all") html = renderAll(board);
         else html = renderArchive(board);
         view.innerHTML = (animate ? '<div class="view-in">' : "<div>") + html + "</div>";
+        initWheels();
       }
       function scrollToId(id) {
         setTimeout(function () {
