@@ -59,7 +59,13 @@ def main():
     print(f"exported pool={len(pool)} standing={len(standing)} traps={len(traps)} coverage={len(coverage)}")
     if "--push" in sys.argv:
         env = dict(os.environ)
-        env["GIT_SSH_COMMAND"] = ("ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes "
+        # Absolute paths: ssh resolves ~ via passwd home (/root), not $HOME,
+        # so ~/.ssh/known_hosts misses /home/hatch/.ssh/known_hosts and host
+        # key verification fails (2026-12-11 sync outage).
+        ssh_dir = os.path.expanduser("~/.ssh")
+        env["GIT_SSH_COMMAND"] = (f"ssh -i {ssh_dir}/id_ed25519 -o IdentitiesOnly=yes "
+                                  f"-o UserKnownHostsFile={ssh_dir}/known_hosts "
+                                  "-o StrictHostKeyChecking=yes "
                                   f"-o ProxyCommand='python3 {REPO}/tools/ssh_proxy.py %h %p'")
         def git(*args):
             subprocess.run(["git", "-C", REPO, *args], check=True, env=env)
