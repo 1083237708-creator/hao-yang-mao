@@ -25,13 +25,40 @@ def iso(ms):
         return None
     return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
 
+# 域名黑名单（2026-12-11 防错安检，与工作台同一份）：命中条目不进
+# pool/standing，只进 traps 警告区；页面另行红标并停用链接。
+DOMAIN_BLACKLIST = ["alphafox.app", "minara.ai", "mojo.trade"]
+
+def blacklist_hit(r):
+    from urllib.parse import urlparse
+    for u in (r["official_url"], r["source_url"]):
+        if not u:
+            continue
+        host = (urlparse(u).hostname or "").lower()
+        if host.startswith("www."):
+            host = host[4:]
+        if any(host == d or host.endswith("." + d) for d in DOMAIN_BLACKLIST):
+            return True
+    return False
+
+# 净收益分账成本列由工作台迁移 0011 添加；迁移未应用前容错导出 null，
+# 页面标未注明，不因缺列中断 30 分钟同步。
+COST_COLS = ["shipping_cny", "fee_cny", "deposit_cny", "time_cost_cny"]
+HAS_COST_COLS = False
+
 def deal(r):
+    keys = r.keys()
     return {
         "id": r["id"], "title": r["title"], "channel": r["channel"], "platform": r["platform"],
         "offer": r["offer"], "worth": r["worth"], "nature": r["nature"],
         "expiresAt": iso(r["expires_at"]), "expiryNote": r["expiry_note"],
         "costType": r["cost_type"], "valueText": r["value_text"], "valueCny": r["value_cny"],
-        "valueEstimated": bool(r["value_estimated"]), "conditions": r["conditions"],
+        "valueEstimated": bool(r["value_estimated"]),
+        "shippingCny": r["shipping_cny"] if "shipping_cny" in keys else None,
+        "feeCny": r["fee_cny"] if "fee_cny" in keys else None,
+        "depositCny": r["deposit_cny"] if "deposit_cny" in keys else None,
+        "timeCostCny": r["time_cost_cny"] if "time_cost_cny" in keys else None,
+        "conditions": r["conditions"],
         "region": r["region"], "startsAt": iso(r["starts_at"]), "steps": r["steps"],
         "officialUrl": r["official_url"], "restrictions": r["restrictions"],
         "riskNote": r["risk_note"], "verification": r["verification"],
@@ -43,9 +70,14 @@ def main():
     db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     q = "SELECT * FROM deals WHERE status='open' AND standing=0 AND nature!='陷阱过期' ORDER BY fetched_at DESC"
-    pool = [deal(r) for r in db.execute(q)]
-    standing = [deal(r) for r in db.execute("SELECT * FROM deals WHERE status='open' AND standing=1 ORDER BY fetched_at DESC")]
-    traps = [deal(r) for r in db.execute("SELECT * FROM deals WHERE status='open' AND nature='陷阱过期' ORDER BY fetched_at DESC")]
+    pool_rows = list(db.execute(q))
+    standing_rows = list(db.execute("SELECT * FROM deals WHERE status='open' AND standing=1 ORDER BY fetched_at DESC"))
+    trap_rows = list(db.execute("SELECT * FROM deals WHERE status='open' AND nature='陷阱过期' ORDER BY fetched_at DESC"))
+    # 黑名单命中：从 pool/standing 剔除，只进 traps 警告区。
+    blocked = [r for r in pool_rows + standing_rows if blacklist_hit(r)]
+    pool = [deal(r) for r in pool_rows if not blacklist_hit(r)]
+    standing = [deal(r) for r in standing_rows if not blacklist_hit(r)]
+    traps = [deal(r) for r in trap_rows] + [deal(r) for r in blocked]
     coverage = {r["platform"]: {"status": r["status"], "note": r["note"], "updatedAt": iso(r["updated_at"])}
                 for r in db.execute("SELECT * FROM platform_coverage")}
     run = db.execute("SELECT * FROM refresh_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()

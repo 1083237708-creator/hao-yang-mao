@@ -411,7 +411,7 @@
       <div id="view"></div>
       <p class="page-foot" id="page-foot"></p>
     </main>
-    <script src="assets/data.js?v=20261211152604"></script>
+    <script src="assets/data.js?v=20261211155221"></script>
     <script>
       "use strict";
       var D = window.YM_DATA || { pool: [], standing: [], traps: [], coverage: {}, lastRun: null, snapshotAt: null };
@@ -419,6 +419,14 @@
       /* ---------- 口径常量（与工作台一致） ---------- */
       var CHANNELS = ["全部", "限免白嫖", "购物平台", "外卖餐饮", "出行旅行", "数字订阅", "生活服务", "AI工具", "Crypto与空投", "银行卡与开户", "U卡", "VPS与云服务"];
       var FINANCIAL_CHANNELS = ["Crypto与空投", "银行卡与开户", "U卡"];
+      /* 域名黑名单（2026-12-11 防错安检，与工作台服务端/客户端同一份）：
+         借 scamsniffer 安全清单分类自建，未接其 API；未命中不等于安全。 */
+      var DOMAIN_BLACKLIST = [
+        { domain: "alphafox.app", reason: "返佣跟单/托管链，已评估拒绝接入" },
+        { domain: "minara.ai", reason: "返佣链，托管私钥自动下单，已评估拒绝接入" },
+        { domain: "mojo.trade", reason: "返佣 AI 代理订阅链，已评估拒绝接入" }
+      ];
+      var SAFETY_CHIP_CHANNELS = ["Crypto与空投", "银行卡与开户", "U卡", "限免白嫖"];
       var BUCKET_DEFS = [
         { key: "today", label: "今日到期" },
         { key: "tomorrow", label: "明日到期" },
@@ -583,6 +591,7 @@
         sortView: "expiry",
         showTraps: false,
         showArchive: false,
+        showBlacklist: false,
         expanded: {},
         details: {},
         wheels: {}
@@ -598,7 +607,9 @@
         var byBucket = {};
         BUCKET_DEFS.forEach(function (d) { byBucket[d.key] = []; });
         var archive = [];
+        var trapsAll = (D.traps || []).slice();
         (D.pool || []).forEach(function (d) {
+          if (blacklistHit(d)) { trapsAll.push(d); return; }
           var b = bucketOfLocal(d.expiresAt, now);
           if (b === "expired") archive.push(d);
           else byBucket[b].push(d);
@@ -614,7 +625,7 @@
           .slice(0, 10);
         var topValue = openRows
           .filter(function (d) { return d.valueCny != null; })
-          .sort(function (a, b) { return (b.valueCny || 0) - (a.valueCny || 0); })
+          .sort(function (a, b) { return netOf(b) - netOf(a); })
           .slice(0, 10);
         var zones = ZONE_DEFS.map(function (z) {
           return {
@@ -637,12 +648,12 @@
           };
         });
         return {
-          buckets: buckets, archive: sortDeals(archive), latest: latest, topValue: topValue,
+          buckets: buckets, archive: sortDeals(archive), traps: sortDeals(trapsAll), latest: latest, topValue: topValue,
           zones: zones, coverage: coverage,
           counts: {
             today: buckets[0].deals.length, tomorrow: buckets[1].deals.length,
             within3: buckets[2].deals.length, week: buckets[3].deals.length,
-            trap: (D.traps || []).length, archive: archive.length, totalOpen: openRows.length
+            trap: trapsAll.length, archive: archive.length, totalOpen: openRows.length
           }
         };
       }
@@ -689,6 +700,58 @@
           return '<span class="chip-warn chip11">成本类型未注明</span>';
         return "";
       }
+      function hostOf(u) {
+        if (!u) return null;
+        try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); }
+        catch (e) { return null; }
+      }
+      function blacklistHit(deal) {
+        var urls = [deal.officialUrl, deal.sourceUrl];
+        for (var i = 0; i < urls.length; i++) {
+          var host = hostOf(urls[i]);
+          if (!host) continue;
+          for (var j = 0; j < DOMAIN_BLACKLIST.length; j++) {
+            var d = DOMAIN_BLACKLIST[j].domain;
+            if (host === d || host.slice(-(d.length + 1)) === "." + d) return d;
+          }
+        }
+        return null;
+      }
+      /* 证据标签：常驻 30 天、普通 14 天未复核自动降级（与工作台一致） */
+      function evidenceOf(deal, standing) {
+        var at = deal.verifiedAt || deal.fetchedAt;
+        if (deal.verification === "待核实") return { level: "待核实", at: at };
+        var ttl = (standing ? 30 : 14) * DAY_MS;
+        return { level: Date.now() - new Date(at).getTime() > ttl ? "证据过期·已降级" : "已核实", at: at };
+      }
+      function safetyChips(deal, standing) {
+        var h = "";
+        var hit = blacklistHit(deal);
+        if (hit) h += '<span class="chip-bad chip11" style="font-weight:900">黑名单域名 ' + esc(hit) + " · 勿点</span>";
+        else if (SAFETY_CHIP_CHANNELS.indexOf(deal.channel) >= 0 && (deal.officialUrl || deal.sourceUrl))
+          h += '<span class="chip-neutral chip11">未命中黑名单</span>';
+        if (evidenceOf(deal, standing).level === "证据过期·已降级")
+          h += '<span class="chip-warn chip11">证据过期 · 已降级</span>';
+        return h;
+      }
+      function netOf(deal) {
+        return (deal.valueCny || 0) - (deal.shippingCny || 0) - (deal.feeCny || 0) -
+          (deal.depositCny || 0) - (deal.timeCostCny || 0);
+      }
+      function netValueText(deal) {
+        function yuan(n) { return "¥" + n.toLocaleString("zh-CN"); }
+        var costs = [["运费", deal.shippingCny], ["手续费", deal.feeCny],
+                     ["押金", deal.depositCny], ["时间成本", deal.timeCostCny]];
+        var costText = costs.map(function (c) {
+          return c[0] + " " + (c[1] == null ? "未注明" : yuan(c[1]));
+        }).join(" − ");
+        if (deal.valueCny == null) return "面值未注明（" + costText + "），净收益算不出";
+        var missing = costs.some(function (c) { return c[1] == null; });
+        var face = "面值 " + yuan(deal.valueCny) + (deal.valueEstimated ? "（估算）" : "");
+        return missing
+          ? face + " − " + costText + "，净收益上限 " + yuan(netOf(deal)) + "（未注明项未扣）"
+          : face + " − " + costText + " = 净收益 " + yuan(netOf(deal));
+      }
       function stampFor(deal, opts) {
         var bucket = bucketOfLocal(deal.expiresAt, Date.now());
         if (opts.archived || (opts.trapSection && bucket === "expired")) return "expired";
@@ -729,6 +792,7 @@
         if (opts.archived) h += '<span class="chip-neutral chip11">已结束，已归档</span>';
         else h += natureChip(deal, opts.trapSection);
         h += costChip(deal);
+        h += safetyChips(deal, false);
         if (deal.verification === "待核实") h += '<span class="chip-warn chip11">待核实</span>';
         h += "</div>";
         h += '<h3 class="deal-title' + (stamp ? " has-stamp" : "") + '">' + esc(deal.title) + "</h3>";
@@ -739,8 +803,10 @@
         h += '<span class="' + (hot ? "expiry-breathe hot" : "") + '">' + esc(expiryLabel(deal)) + "</span>";
         if (left) h += '<span class="' + (hot ? "hot" : "") + '" style="font-weight:500">' + esc(left) + "</span>";
         if (deal.region) h += "<span>适用地区 " + esc(deal.region) + "</span>";
-        if (deal.verification === "已核实")
-          h += "<span>核实于 " + fmtDateTime.format(new Date(deal.verifiedAt || deal.fetchedAt)) + "</span>";
+        var ev = evidenceOf(deal, false);
+        if (ev.level !== "待核实")
+          h += "<span>" + (ev.level === "证据过期·已降级" ? "证据复核于 " : "核实于 ") +
+            fmtDateTime.format(new Date(ev.at)) + "</span>";
         h += "</div>";
         h += '<button type="button" data-action="details" data-id="' + deal.id + '" aria-expanded="' + open + '" class="details-btn" aria-label="' + (open ? "收起" : "展开") + "详情：" + esc(deal.title) + '">' + (open ? "收起详情" : "详情：条件 / 步骤 / 限制 / 风险") + "</button>";
         if (open) {
@@ -751,13 +817,23 @@
           h += detailRow("限制/隐藏条件", deal.restrictions ? esc(deal.restrictions) : NOT_GIVEN);
           h += detailRow("风险提示", deal.riskNote ? esc(deal.riskNote) : NOT_GIVEN);
           h += detailRow("最后验证", deal.verification === "待核实" ? "待核实" : esc(fmtDateTime.format(new Date(deal.verifiedAt || deal.fetchedAt))));
+          var hit2 = blacklistHit(deal);
+          h += detailRow("域名安检", hit2
+            ? '<span style="color:var(--bad);font-weight:700">命中黑名单域名 ' + esc(hit2) + "，链接已停用，勿点</span>"
+            : (deal.officialUrl || deal.sourceUrl) ? "未命中黑名单（不等于安全，仍以官方页为准）" : "无链接，未比对");
+          h += detailRow("证据标签", ev.level === "待核实" ? "待核实（还没核对到官方依据）"
+            : esc(ev.level + " · 复核于 " + fmtDateTime.format(new Date(ev.at)) +
+                (ev.level === "证据过期·已降级" ? "（超复核期限，待重新核实）" : "")));
+          h += detailRow("净收益分账", esc(netValueText(deal)));
           h += "</div>";
         }
-        var off = safeUrl(deal.officialUrl), src = safeUrl(deal.sourceUrl);
+        var hit3 = blacklistHit(deal);
+        var off = hit3 ? null : safeUrl(deal.officialUrl), src = hit3 ? null : safeUrl(deal.sourceUrl);
         h += '<div class="card-actions">';
+        if (hit3) h += '<span style="color:var(--bad);font-weight:900">黑名单域名 ' + esc(hit3) + "，勿点勿注册</span>";
         if (off) h += '<a class="link-pill" href="' + esc(off) + '" target="_blank" rel="noreferrer" aria-label="打开官方活动页：' + esc(deal.title) + '">官方活动 ↗</a>';
         if (src) h += '<a class="link-pill plain" href="' + esc(src) + '" target="_blank" rel="noreferrer" aria-label="打开来源：' + esc(deal.sourceName) + '">来源：' + esc(deal.sourceName) + " ↗</a>";
-        else h += '<span class="src-text">来源：' + esc(deal.sourceName) + "</span>";
+        else if (!hit3) h += '<span class="src-text">来源：' + esc(deal.sourceName) + "</span>";
         h += "</div>";
         h += "</div>";
         h += stampHtml(stamp);
@@ -1107,14 +1183,22 @@
           if ((D.standing || []).length > 0) {
             h += '<section class="standing-band" aria-label="0元免费拿 · 常驻入口">' +
               '<div class="block-head"><span class="ic" aria-hidden="true">' + ICONS.piggy + "</span><h2>0元免费拿 · 常驻入口</h2>" +
-              '<span class="sub">官方免费试用入口，长期有效，随时可去</span></div><div class="standing-list">';
-            (D.standing || []).forEach(function (deal) {
+              '<span class="sub">官方免费试用入口，长期有效 · 证据 30 天未复核自动降级</span></div><div class="standing-list">';
+            (D.standing || []).filter(function (d) { return !blacklistHit(d); })
+              .slice().sort(function (a, b) {
+                var da = evidenceOf(a, true).level === "证据过期·已降级" ? 1 : 0;
+                var db = evidenceOf(b, true).level === "证据过期·已降级" ? 1 : 0;
+                return da - db;
+              }).forEach(function (deal) {
               var src = safeUrl(deal.sourceUrl);
-              h += '<article class="standing-item"><div class="meta-chips">' + worthBadge(deal.worth) + natureChip(deal) +
-                '<span class="chip-neutral chip11">官方渠道</span></div>' +
+              var sev = evidenceOf(deal, true);
+              h += '<article class="standing-item"' + (sev.level === "证据过期·已降级" ? ' style="opacity:.7"' : "") +
+                '><div class="meta-chips">' + worthBadge(deal.worth) + natureChip(deal) +
+                '<span class="chip-neutral chip11">官方渠道</span>' + safetyChips(deal, true) + "</div>" +
                 '<h3 class="deal-title">' + esc(deal.title) + "</h3>" +
                 '<p class="deal-offer">' + esc(deal.offer) + "</p>" +
-                '<div class="standing-meta"><span class="plat">' + esc(deal.platform) + "</span><span>长期有效</span>" +
+                '<div class="standing-meta"><span class="plat">' + esc(deal.platform) + "</span><span>" +
+                (sev.level === "待核实" ? "证据：待核实" : "证据复核于 " + fmtDateTime.format(new Date(sev.at))) + "</span>" +
                 '<span class="grow"></span>' +
                 (src
                   ? '<a class="link-pill plain" href="' + esc(src) + '" target="_blank" rel="noreferrer">来源：' + esc(deal.sourceName) + " ↗</a>"
@@ -1149,7 +1233,7 @@
       function renderArchive(board) {
         var f = filtered(board);
         var h = "";
-        var traps = D.traps || [];
+        var traps = board.traps || D.traps || [];
         if (traps.length > 0) {
           h += '<section class="block scroll-anchor" id="traps-section" aria-label="陷阱与过期" style="margin-top:20px">' +
             '<button type="button" class="collapse-head" data-action="toggle-traps" aria-expanded="' + state.showTraps + '">' +
@@ -1159,6 +1243,19 @@
           }
           h += "</section>";
         }
+        h += '<section class="block" aria-label="域名黑名单警告">' +
+          '<button type="button" class="collapse-head" data-action="toggle-blacklist" aria-expanded="' + state.showBlacklist + '">' +
+          "<h2>域名黑名单 · 警告</h2>" + '<span class="sub">' + DOMAIN_BLACKLIST.length + " 个域名 · " +
+          (state.showBlacklist ? "收起" : "展开看看") + "</span></button>";
+        if (state.showBlacklist) {
+          h += '<div style="margin-top:10px;font-size:14px;line-height:1.7">' +
+            DOMAIN_BLACKLIST.map(function (b) {
+              return '<p><span style="color:var(--bad);font-weight:900">' + esc(b.domain) +
+                '</span><span style="color:var(--dim)"> — ' + esc(b.reason) + "，勿点勿注册</span></p>";
+            }).join("") +
+            '<p style="color:var(--dim);font-size:12px;margin-top:8px">每条羊毛的官方/来源域名都会与黑名单自动比对，命中红标并停用链接；未命中只标「未命中黑名单」，不等于安全。黑名单借 scamsniffer 的安全清单分类自建，未接其 API、不是全量名单。</p></div>';
+        }
+        h += "</section>";
         if (board.archive.length > 0) {
           h += '<section class="block" aria-label="已结束活动档案">' +
             '<button type="button" class="collapse-head" data-action="toggle-archive" aria-expanded="' + state.showArchive + '">' +
@@ -1272,6 +1369,8 @@
           state.showTraps = !state.showTraps; render();
         } else if (action === "toggle-archive") {
           state.showArchive = !state.showArchive; render();
+        } else if (action === "toggle-blacklist") {
+          state.showBlacklist = !state.showBlacklist; render();
         }
       });
 
