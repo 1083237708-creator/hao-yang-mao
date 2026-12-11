@@ -14,7 +14,7 @@
 注意：2026-12-10 首版静态快照（核对于 17:11）里 pool 只收了 399 条精选子集，
 本脚本导出的是全量在板（当时 1360 条），比快照更全，属有意差异。
 """
-import json, os, sqlite3, subprocess, sys, datetime
+import json, os, re, sqlite3, subprocess, sys, datetime
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.path.expanduser("~/workspace/ts-spaces/hao-yang-mao-qing-bao-zhan/app.db")
@@ -56,6 +56,17 @@ def main():
             "snapshotAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("window.YM_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n")
+    # Cache-bust: stamp index.html's data.js URL with snapshot time so
+    # browsers/Pages CDN never serve a stale data.js (2026-12-11 footer
+    # stuck at 12/10 while data.js was already 12/11).
+    stamp_v = re.sub(r"[^0-9]", "", data["snapshotAt"])[:14]
+    index_path = os.path.join(REPO, "index.html")
+    with open(index_path, encoding="utf-8") as f:
+        html = f.read()
+    html_new = re.sub(r'assets/data\.js(\?v=[0-9]+)?', f"assets/data.js?v={stamp_v}", html)
+    if html_new != html:
+        with open(index_path, "w", encoding="utf-8") as f:
+            f.write(html_new)
     print(f"exported pool={len(pool)} standing={len(standing)} traps={len(traps)} coverage={len(coverage)}")
     if "--push" in sys.argv:
         env = dict(os.environ)
@@ -69,7 +80,7 @@ def main():
                                   f"-o ProxyCommand='python3 {REPO}/tools/ssh_proxy.py %h %p'")
         def git(*args):
             subprocess.run(["git", "-C", REPO, *args], check=True, env=env)
-        git("add", "assets/data.js")
+        git("add", "assets/data.js", "index.html")
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Muse VM", "-c", "user.email=wyxwhj304605@gmail.com",
             "commit", "-m", f"data sync {stamp}")

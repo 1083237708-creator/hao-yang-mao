@@ -411,7 +411,7 @@
       <div id="view"></div>
       <p class="page-foot" id="page-foot"></p>
     </main>
-    <script src="assets/data.js"></script>
+    <script src="assets/data.js?v=20261211100356"></script>
     <script>
       "use strict";
       var D = window.YM_DATA || { pool: [], standing: [], traps: [], coverage: {}, lastRun: null, snapshotAt: null };
@@ -1202,7 +1202,7 @@
         }).join("");
         document.getElementById("page-foot").textContent =
           "公开版说明：本页内容与「薅羊毛情报站」工作台在板情报一致，打包成快照于 " +
-          (snap || "—") + "；工作台每 30 分钟更新一波，本页不会自动刷新。到期分格与剩余天数按你打开页面的时间重算；优惠内容以各平台官方页面为准，点卡片上的官方链接再确认一次最稳妥。";
+          (snap || "—") + "；本页每 30 分钟同步一波，刷新页面即取最新。到期分格与剩余天数按你打开页面的时间重算；优惠内容以各平台官方页面为准，点卡片上的官方链接再确认一次最稳妥。";
       }
       var lastSignature = null;
       function boardSignature(board) {
