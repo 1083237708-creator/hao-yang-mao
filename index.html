@@ -411,7 +411,7 @@
       <div id="view"></div>
       <p class="page-foot" id="page-foot"></p>
     </main>
-    <script src="assets/data.js?v=20261214032606"></script>
+    <script src="assets/data.js?v=20261214035606"></script>
     <script>
       "use strict";
       var D = window.YM_DATA || { pool: [], standing: [], traps: [], coverage: {}, lastRun: null, snapshotAt: null };
@@ -1253,7 +1253,7 @@
               return '<p><span style="color:var(--bad);font-weight:900">' + esc(b.domain) +
                 '</span><span style="color:var(--dim)"> — ' + esc(b.reason) + "，勿点勿注册</span></p>";
             }).join("") +
-            '<p style="color:var(--dim);font-size:12px;margin-top:8px">每条羊毛的官方/来源域名都会与黑名单自动比对，命中红标并停用链接；未命中只标「未命中黑名单」，不等于安全。黑名单借 scamsniffer 的安全清单分类自建，未接其 API、不是全量名单。</p></div>';
+            '<p style="color:var(--dim);font-size:12px;margin-top:8px">每条羊毛的官方/来源域名都会与黑名单自动比对，命中红标并停用链接；未命中只标「未命中黑名单」，不等于安全。黑名单借 scamsniffer 的安全清单分类自建，未接其 API、不是全量名单。注册或装工具前再过一遍安全准入：来源、维护状态、权限、密钥接触面，来路不明不注册、不安装。</p></div>';
         }
         h += "</section>";
         if (board.archive.length > 0) {
