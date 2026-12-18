@@ -14,7 +14,7 @@
 注意：2026-12-10 首版静态快照（核对于 17:11）里 pool 只收了 399 条精选子集，
 本脚本导出的是全量在板（当时 1360 条），比快照更全，属有意差异。
 """
-import json, os, re, sqlite3, subprocess, sys, datetime
+import json, os, re, sqlite3, subprocess, sys, datetime, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.path.expanduser("~/workspace/ts-spaces/hao-yang-mao-qing-bao-zhan/app.db")
@@ -116,7 +116,18 @@ def main():
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Muse VM", "-c", "user.email=wyxwhj304605@gmail.com",
             "commit", "-m", f"data sync {stamp}")
-        git("push", "origin", "main")
+        # Push through the egress-proxy tunnel is occasionally dropped
+        # mid-transfer; the commit is already made, so retry the push
+        # itself a few times before failing the whole sync.
+        for attempt in range(3):
+            try:
+                git("push", "origin", "main")
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                print(f"push attempt {attempt + 1} failed, retrying...", flush=True)
+                time.sleep(5 * (attempt + 1))
         print("pushed")
 
 if __name__ == "__main__":
