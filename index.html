@@ -411,14 +411,14 @@
       <div id="view"></div>
       <p class="page-foot" id="page-foot"></p>
     </main>
-    <script src="assets/data.js?v=20261218142917"></script>
+    <script src="assets/data.js?v=20261218144326"></script>
     <script>
       "use strict";
       var D = window.YM_DATA || { pool: [], standing: [], traps: [], coverage: {}, lastRun: null, snapshotAt: null };
 
       /* ---------- 口径常量（与工作台一致） ---------- */
-      var CHANNELS = ["全部", "限免白嫖", "购物平台", "外卖餐饮", "出行旅行", "数字订阅", "生活服务", "AI工具", "Crypto与空投", "银行卡与开户", "U卡", "VPS与云服务"];
-      var FINANCIAL_CHANNELS = ["Crypto与空投", "银行卡与开户", "U卡"];
+      var CHANNELS = ["全部", "购物平台", "外卖餐饮", "出行旅行", "生活服务", "数字订阅", "限免白嫖", "AI工具", "VPS与云服务"];
+      var FINANCIAL_CHANNELS = [];
       /* 域名黑名单（2026-12-11 防错安检，与工作台服务端/客户端同一份）：
          借 scamsniffer 安全清单分类自建，未接其 API；未命中不等于安全。 */
       var DOMAIN_BLACKLIST = [
@@ -426,7 +426,7 @@
         { domain: "minara.ai", reason: "返佣链，托管私钥自动下单，已评估拒绝接入" },
         { domain: "mojo.trade", reason: "返佣 AI 代理订阅链，已评估拒绝接入" }
       ];
-      var SAFETY_CHIP_CHANNELS = ["Crypto与空投", "银行卡与开户", "U卡", "限免白嫖"];
+      var SAFETY_CHIP_CHANNELS = ["限免白嫖"];
       var BUCKET_DEFS = [
         { key: "today", label: "今日到期" },
         { key: "tomorrow", label: "明日到期" },
@@ -436,39 +436,13 @@
       ];
       var ZONE_DEFS = [
         { key: "ai", label: "AI 工具专区", channels: ["AI工具", "数字订阅"] },
-        { key: "crypto", label: "Crypto 与交易所专区", channels: ["Crypto与空投"] },
-        { key: "bank", label: "银行与卡专区", channels: ["银行卡与开户"] },
-        { key: "ucard", label: "U卡专区", channels: ["U卡"] },
+
+
         { key: "vps", label: "VPS 与云服务专区", channels: ["VPS与云服务"] },
         { key: "shopping", label: "购物平台专区", channels: ["购物平台"] }
       ];
-      var COVERAGE_ENTRIES = [
-        { name: "京东", group: "购物电商", kind: "platform" },
-        { name: "淘宝", group: "购物电商", kind: "platform" },
-        { name: "天猫", group: "购物电商", kind: "platform" },
-        { name: "拼多多", group: "购物电商", kind: "platform" },
-        { name: "抖音商城", group: "购物电商", kind: "platform" },
-        { name: "唯品会", group: "购物电商", kind: "platform" },
-        { name: "美团", group: "本地生活", kind: "platform" },
-        { name: "饿了么", group: "本地生活", kind: "platform" },
-        { name: "大众点评", group: "本地生活", kind: "platform" },
-        { name: "得物", group: "购物电商", kind: "platform" },
-        { name: "快手商城", group: "购物电商", kind: "platform" },
-        { name: "苏宁易购", group: "购物电商", kind: "platform" },
-        { name: "京东外卖", group: "本地生活", kind: "platform" },
-        { name: "盒马", group: "本地生活", kind: "platform" },
-        { name: "携程", group: "航旅出行", kind: "platform" },
-        { name: "飞猪", group: "航旅出行", kind: "platform" },
-        { name: "12306", group: "航旅出行", kind: "platform" },
-        { name: "同程旅行", group: "航旅出行", kind: "platform" },
-        { name: "滴滴出行", group: "航旅出行", kind: "platform" },
-        { name: "银行与U卡", group: "金融", kind: "category", channels: ["银行卡与开户", "U卡"] },
-        { name: "Crypto与空投", group: "金融", kind: "category", channels: ["Crypto与空投"] },
-        { name: "云服务与VPS", group: "云与软件", kind: "category", channels: ["VPS与云服务"] },
-        { name: "AI与数字订阅", group: "云与软件", kind: "category", channels: ["AI工具", "数字订阅"] },
-        { name: "软件限免", group: "云与软件", kind: "category", channels: ["限免白嫖"] }
-      ];
-      var COVERAGE_GROUP_ORDER = ["购物电商", "本地生活", "航旅出行", "金融", "云与软件"];
+      var COVERAGE_ENTRIES = (D.platformCoverage || []).map(function (c) { return { name: c.platform, group: c.group, kind: c.kind || "platform" }; });
+      var COVERAGE_GROUP_ORDER = ["购物电商", "本地生活", "航旅出行", "文娱会员", "支付金融", "生活服务", "线报情报", "AI厂商免费额度", "云与软件", "本地消费券"];
       var WORTH_ORDER = { "必薅": 0, "值得": 1, "一般": 2 };
       var LIST_LIMIT = 8;
       var DAY_MS = 86400000;
@@ -1064,10 +1038,27 @@
         h += "</div>";
         var rest = board.coverage.filter(function (c) { return c.group !== "购物电商"; });
         var covered = rest.filter(function (c) { return c.status === "ok" || c.status === "partial"; }).length;
-        h += '<button type="button" class="cov-more" data-action="coverage" aria-label="查看全部采集渠道的覆盖状态">扩展渠道（本地生活 / 航旅 / 银行与U卡 / 云服务 / AI 订阅 / 软件限免等）' +
+        h += '<button type="button" class="cov-more" data-action="coverage" aria-label="查看全部采集渠道的覆盖状态">扩展渠道（本地生活 / 航旅 / 文娱会员 / AI厂商免费额度 / 本地消费券等）' +
           rest.length + " 个：已覆盖 " + covered + " 个，未覆盖 " + (rest.length - covered) + " 个 · 看全部渠道状态 →</button>";
         h += "</section>";
 
+
+        /* AI 羊毛登记（与工作台置顶区一致，只读快照） */
+        var aiItems = (D.aiModel && D.aiModel.items) || [];
+        if (aiItems.length > 0) {
+          var aiCounts = { claimed: 0, pending: 0, caution: 0, unusable: 0 };
+          aiItems.forEach(function (it) { if (aiCounts[it.status] != null) aiCounts[it.status]++; });
+          h += '<section class="block" aria-label="AI羊毛登记">' + blockHead(ICONS.coin, "AI 羊毛登记", "共 " + aiItems.length + " 条 · 已领取 " + aiCounts.claimed + " · 待薅 " + aiCounts.pending + " · 慎入 " + aiCounts.caution + " · 不用 " + aiCounts.unusable + " · 只读快照，领取在工作台操作");
+          h += wheelHtml("aimodel", aiItems.map(function (it) {
+            var st = { claimed: "已领取", pending: "待薅", caution: "慎入", unusable: "不用" }[it.status] || it.status;
+            return { name: it.name, sub: (it.category || "") + " · " + st,
+              html: '<article class="standing-item"><div class="meta-chips"><span class="chip-neutral chip11">' + esc(it.category || "AI") + '</span><span class="chip-neutral chip11">' + esc(st) + '</span></div>' +
+                '<h3 class="deal-title">' + esc(it.name) + '</h3><p class="deal-offer">' + esc(it.quota || "") + '</p>' +
+                '<div class="standing-meta"><span>' + esc(it.expiresNote || "") + '</span><span>' + esc(it.billingNote || "") + '</span></div>' +
+                (it.statusNote ? '<p class="deal-offer">' + esc(it.statusNote) + '</p>' : "") + '</article>' };
+          }));
+          h += "</section>";
+        }
         /* 今日必办 */
         /* 今日必办：公开版剔除截止时刻已过的条目（同日到期但时分已过的不再推荐去处理） */
         var all = board.buckets.reduce(function (acc, b) { return acc.concat(b.deals); }, []);
@@ -1268,7 +1259,7 @@
         }
         h += '<section class="block scroll-anchor" id="coverage-section" aria-label="常驻采集渠道">' +
           '<div class="block-head"><span class="ic" aria-hidden="true">' + ICONS.coin + "</span><h2>常驻采集渠道</h2>" +
-          '<span class="sub">24 个渠道 · 每轮必查公开优惠，不登录账号；没核实到的如实标未覆盖。「部分采集」= 公开页能看的已收录，领券页/专属价/会员价要登录 App，我们不登录账号，所以拿不到那部分</span></div>';
+          '<span class="sub">' + board.coverage.length + ' 个渠道 · 均为国内渠道 · 每轮必查公开优惠，不登录账号。「已采集」= 公开面已查完（App 专属券/会员价不登录拿不到，不算没采全）；「部分采集」= 公开面没查全，原因写在各渠道备注里</span></div>';
         h += wheelHtml("coverage", board.coverage.map(function (cov) {
           var chip = covChip(cov.status);
           return { name: cov.platform, sub: cov.group + " · " + chip.label + " · 在板 " + cov.dealCount + " 条",
