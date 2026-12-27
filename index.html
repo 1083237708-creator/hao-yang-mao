@@ -399,6 +399,53 @@
       .wheel-controls { display:flex; justify-content:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
       .wheel-detail { margin-top:12px; }
       .wheel-hint { text-align:center; font-size:11px; color:var(--dim); margin-top:6px; }
+
+      /* ===== 五级文字层级（2026-12-27，与工作台 hierarchy.css 同口径）=====
+         L1 节题21/900+L2券卡名17.5/900 / L3面额计数券红900大字 /
+         L4标签彩色底850 / L5说明暖灰450退后。暖色保留不去色。 */
+      :root{--dim:#7a6f66;--ok:#177245;--warn:#9a4f00;--bad:#c81e12;--coupon:#c81e12;--orange:#c2410c}
+      @media (prefers-color-scheme:dark){:root{--dim:#a89a8f;--orange:#fdba74}}
+      .tab-btn{font-size:15.5px;font-weight:650;color:var(--dim)}
+      .tab-btn[aria-selected="true"]{font-weight:900;color:var(--text)}
+      .block-head h2,.collapse-head h2{font-size:21px;font-weight:900;color:var(--text);padding-left:10px;box-shadow:inset 4px 0 0 var(--coupon)}
+      .block-head .ic{color:var(--coupon)}
+      .block-head .sub,.collapse-head .sub,.counts-note,.empty-note,.filter-note,.sort-hint,.page-foot{color:var(--dim);font-weight:450}
+      .deal-title{font-size:17.5px;font-weight:900;line-height:1.38;color:var(--text)}
+      .deal-offer{font-size:14px;font-weight:450;color:color-mix(in srgb,var(--text) 78%,var(--dim))}
+      .deal-meta,.must-line2,.standing-meta,.src-text{color:var(--dim);font-weight:450}
+      .deal-meta .plat,.must-line2 .plat,.standing-meta .plat{font-weight:850;color:var(--text)}
+      .count-num{font-size:34px;font-weight:900;color:var(--text)}
+      .count-label{font-weight:700;color:var(--dim)}
+      .count-cell.active .count-label{font-weight:900;color:var(--coupon)}
+      .stub-big{font-weight:900;color:var(--coupon)}
+      .stub-sub{color:var(--dim);font-weight:450}
+      .meta-chips{align-items:center;row-gap:6px}
+      .worth-must,.worth-good,.worth-norm,.chip11{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:850;border:1px solid color-mix(in srgb,currentColor 38%,transparent)}
+      .worth-must{background:var(--coupon);color:#fff}
+      .worth-good{background:color-mix(in srgb,var(--warn) 18%,var(--surface));color:var(--warn)}
+      .worth-norm{background:color-mix(in srgb,var(--orange) 15%,var(--surface));color:var(--orange)}
+      .chip-ok{background:color-mix(in srgb,var(--ok) 17%,var(--surface));color:var(--ok)}
+      .chip-warn{background:color-mix(in srgb,var(--warn) 18%,var(--surface));color:var(--warn)}
+      .chip-bad{background:color-mix(in srgb,var(--coupon) 16%,var(--surface));color:var(--coupon)}
+      .chip-neutral{background:color-mix(in srgb,var(--orange) 15%,var(--surface));color:var(--orange)}
+      .must-title{font-size:15px;font-weight:850;color:var(--text)}
+      .cov-mini .nm,.cov-cell .nm{font-size:14.5px;font-weight:850;color:var(--text)}
+      .cov-mini .dt,.cov-cell .note,.cov-cell .foot{color:var(--dim);font-weight:450}
+      .cov-group h3{font-size:13px;font-weight:900;color:var(--orange)}
+      .tv-title{font-size:15px;font-weight:850;color:var(--text)}
+      .tv-rank{color:var(--orange)}
+      .tv-val{font-size:22px}
+      .chip-btn{color:var(--text);font-weight:700}
+      .chip-btn[aria-pressed="true"]{font-weight:900}
+      .sort-btn{color:var(--dim);font-weight:650}
+      .sort-btn[aria-pressed="true"]{font-weight:900}
+      .details-btn,.more-btn,.link-pill{font-weight:800;color:var(--coupon)}
+      .go-btn{font-weight:900}
+      .wheel-name{color:var(--dim);font-weight:650}
+      .wheel-name.sel{color:var(--coupon);font-weight:950;font-size:13.5px}
+      .wheel-center .wc-name{font-size:17px;font-weight:900;color:var(--text)}
+      .detail-row .dl{color:var(--dim);font-weight:650}
+      .status-row{color:var(--dim);font-weight:550}
     </style>
   </head>
   <body>
@@ -411,7 +458,7 @@
       <div id="view"></div>
       <p class="page-foot" id="page-foot"></p>
     </main>
-    <script src="assets/data.js?v=20261227132604"></script>
+    <script src="assets/data.js?v=20261227135609"></script>
     <script>
       "use strict";
       var D = window.YM_DATA || { pool: [], standing: [], traps: [], coverage: {}, lastRun: null, snapshotAt: null };
