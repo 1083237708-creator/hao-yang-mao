@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>噜噜卡点 · 捏捏猪</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(180deg,#fff3e2,#ffe3ec 55%,#ffd9e8)}
+#app{max-width:430px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+h1{margin:2px 0 0;font-size:26px;color:#7a3b2e;text-align:center;letter-spacing:1px}
+.sub{text-align:center;color:#b06a55;font-size:13px;margin:4px 0 8px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;padding:11px 0;border:2px solid #f2b8c6;background:#fff8f2;color:#a14d68;border-radius:999px;font-size:16px;font-weight:700}
+.tabs button.on{background:#ff7d9c;color:#fff;border-color:#ff7d9c}
+.panel{flex:1;display:none;flex-direction:column;min-height:0}
+.panel.on{display:flex}
+.score{display:flex;justify-content:space-between;font-size:15px;color:#7a3b2e;font-weight:700;padding:0 4px 8px}
+.score b{color:#e5487c;font-size:19px}
+#trackWrap{position:relative;height:120px;background:#fff8f2;border:3px solid #f6c9a8;border-radius:22px;overflow:hidden}
+#zone{position:absolute;top:0;bottom:0;background:rgba(88,204,140,.35);border-left:3px dashed #35a86b;border-right:3px dashed #35a86b}
+#center{position:absolute;top:0;bottom:0;width:4px;background:#35a86b;transform:translateX(-2px)}
+#needle{position:absolute;top:6px;bottom:6px;width:10px;border-radius:6px;background:#ff5277;box-shadow:0 2px 8px rgba(0,0,0,.25);transform:translateX(-5px)}
+.ticks{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:space-between;padding:0 10px;color:#d8a184;font-size:11px}
+#msg{min-height:56px;text-align:center;font-size:19px;font-weight:800;color:#7a3b2e;display:flex;align-items:center;justify-content:center;padding:8px 6px}
+.bigbtn{padding:20px 0;border:none;border-radius:22px;background:linear-gradient(180deg,#ff8fab,#ff5277);color:#fff;font-size:24px;font-weight:900;letter-spacing:4px;box-shadow:0 6px 0 #d63a5f;touch-action:manipulation}
+.bigbtn:active{transform:translateY(4px);box-shadow:0 2px 0 #d63a5f}
+.tip{text-align:center;color:#b06a55;font-size:13px;margin-top:10px;line-height:1.6}
+#pigStage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:0}
+#pig{font-size:min(52vw,220px);line-height:1;cursor:pointer;touch-action:manipulation;transition:transform .08s;filter:drop-shadow(0 14px 18px rgba(190,90,110,.35))}
+.heart{position:absolute;font-size:26px;pointer-events:none;animation:floatUp 1s ease-out forwards}
+@keyframes floatUp{to{transform:translateY(-130px) rotate(20deg) scale(1.4);opacity:0}}
+#comboBar{height:14px;background:#ffe0ea;border-radius:999px;overflow:hidden;margin:4px 0 8px}
+#comboFill{height:100%;width:0;background:linear-gradient(90deg,#ffb3c6,#ff5277);border-radius:999px;transition:width .15s}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>🐷 噜噜卡点 · 捏捏猪</h1>
+  <div class="sub">手稳不稳，捏一捏就知道</div>
+  <div class="tabs">
+    <button id="tabA" class="on">🎯 卡点停刻度</button>
+    <button id="tabB">🫳 捏猪解压</button>
+  </div>
+
+  <section id="panelA" class="panel on">
+    <div class="score"><span>关卡 <b id="lv">1</b></span><span>连中 <b id="streak">0</b></span><span>最佳 <b id="best">0</b></span></div>
+    <div id="trackWrap">
+      <div id="zone"></div><div id="center"></div><div id="needle"></div>
+      <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    </div>
+    <div id="msg">指针跑起来啦，停在绿区正中间！</div>
+    <button class="bigbtn" id="stopBtn">停！</button>
+    <div class="tip">越往后指针越快、绿区越窄<br>差一点点也算过，强迫症慢慢来 🐽</div>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;font-size:110px" id="mascot">🐷</div>
+  </section>
+
+  <section id="panelB" class="panel">
+    <div class="score"><span>捏了 <b id="squeezes">0</b> 下</span><span>连捏 <b id="combo">0</b></span><span>猪猪心情 <b id="mood">😌</b></span></div>
+    <div id="comboBar"><div id="comboFill"></div></div>
+    <div id="pigStage"><div id="pig">🐷</div></div>
+    <div id="msgB" style="min-height:44px;text-align:center;font-size:18px;font-weight:800;color:#7a3b2e">点猪猪，捏它！</div>
+    <div class="tip">连着捏有惊喜，捏满 50 下猪猪会跳舞<br>纯解压，不花钱不套路</div>
+  </section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+// tabs
+function show(b){$('tabA').classList.toggle('on',!b);$('tabB').classList.toggle('on',b);$('panelA').classList.toggle('on',!b);$('panelB').classList.toggle('on',b);running=!b;if(!b)last=performance.now(),requestAnimationFrame(loop)}
+$('tabA').onclick=()=>show(false);$('tabB').onclick=()=>show(true);
+// game A: needle sweep, stop in zone
+let lv=1,streak=0,best=+(localStorage.getItem('pigBest')||0),pos=0,dir=1,running=true,locked=false,last=performance.now();
+$('best').textContent=best;
+const praise=['稳！这手是练过的吧🐷','正中！强迫症当场治好','漂亮，猪猪都看呆了','卡得严丝合缝，舒服！','就这个节奏，继续冲'];
+const comfort=['就差一丢丢，再来一次','哎呀手滑了，猪猪不怪你','接近啦，深呼吸再停','没事没事，下一把拿下'];
+function zoneHalf(){return Math.max(2.2,9-lv*0.55)} // % half width, shrinks
+function speed(){return 55+lv*9} // % per sec
+function draw(){
+  const h=zoneHalf();
+  $('zone').style.left=(50-h)+'%';$('zone').style.width=(2*h)+'%';
+  $('center').style.left='50%';$('needle').style.left=pos+'%';
+}
+function loop(t){
+  if(!running)return;
+  const dt=Math.min(50,t-last)/1000;last=t;
+  if(!locked){pos+=dir*speed()*dt;if(pos>=100){pos=100;dir=-1}if(pos<=0){pos=0;dir=1}draw()}
+  requestAnimationFrame(loop);
+}
+draw();requestAnimationFrame(loop);
+$('stopBtn').addEventListener('click',()=>{
+  if(locked)return;locked=true;
+  const off=Math.abs(pos-50),h=zoneHalf();
+  if(off<=h){
+    streak++;const perfect=off<=h*0.25;
+    $('msg').textContent=(perfect?'💯 正正好好！':'✅ ')+praise[Math.floor(Math.random()*praise.length)]+'（偏差 '+off.toFixed(1)+'）';
+    lv++;
+  }else{
+    if(streak>best){best=streak;localStorage.setItem('pigBest',best);$('best').textContent=best}
+    $('msg').textContent='😮 '+comfort[Math.floor(Math.random()*comfort.length)]+'（偏差 '+off.toFixed(1)+'，回到第1关）';
+    streak=0;lv=1;
+  }
+  $('lv').textContent=lv;$('streak').textContent=streak;draw();
+  $('stopBtn').textContent='下一把 ▶';
+  setTimeout(()=>{locked=false;pos=Math.random()<.5?0:100;dir=pos===0?1:-1;$('stopBtn').textContent='停！'},900);
+});
+// game B: squeeze pig
+let squeezes=0,combo=0,comboTimer=null;
+const moods=['😌','😊','😆','🤣','🥰','😍'];
+const lines=['噗叽～','哼哼，好舒服','再捏一下嘛','猪猪被捏扁啦','解压成功 +1','这手劲刚刚好'];
+$('pig').addEventListener('pointerdown',e=>{
+  squeezes++;combo++;
+  $('squeezes').textContent=squeezes;$('combo').textContent=combo;
+  $('comboFill').style.width=Math.min(100,combo*4)+'%';
+  $('mood').textContent=moods[Math.min(moods.length-1,Math.floor(combo/8))];
+  $('msgB').textContent=squeezes%50===0?'🎉 捏满 '+squeezes+' 下，猪猪跳舞啦！':lines[Math.floor(Math.random()*lines.length)];
+  const pig=$('pig');
+  pig.style.transform='scale(1.18,.72) rotate('+(Math.random()*10-5)+'deg)';
+  setTimeout(()=>{pig.style.transform=squeezes%50===0?'scale(1.1) rotate(360deg)':'scale(1)'},110);
+  const stage=$('pigStage'),heart=document.createElement('div');
+  heart.className='heart';heart.textContent=['💗','✨','🐽','💖'][Math.floor(Math.random()*4)];
+  const r=stage.getBoundingClientRect();
+  heart.style.left=(e.clientX-r.left-13)+'px';heart.style.top=(e.clientY-r.top-13)+'px';
+  stage.appendChild(heart);setTimeout(()=>heart.remove(),1000);
+  if(navigator.vibrate)navigator.vibrate(12);
+  clearTimeout(comboTimer);
+  comboTimer=setTimeout(()=>{combo=0;$('combo').textContent=0;$('comboFill').style.width='0';$('mood').textContent='😌'},1600);
+});
+</script>
+</body>
+</html>
