@@ -11,6 +11,9 @@
   traps    = status='open'、nature='陷阱过期'
   coverage = platform_coverage 全表
   lastRun  = refresh_runs 最近一条已完成记录
+  aiModel  = ai_model_items 全表（按 sort_order, id；字段与工作台
+             loadAiModel 一致）+ ai_patrol 最近巡逻。2027-01-02 补：
+             此前漏导出，公开站「AI 羊毛登记」区一直拿不到登记表数据。
 注意：2026-12-10 首版静态快照（核对于 17:11）里 pool 只收了 399 条精选子集，
 本脚本导出的是全量在板（当时 1360 条），比快照更全，属有意差异。
 """
@@ -83,8 +86,22 @@ def main():
     run = db.execute("SELECT * FROM refresh_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
     last_run = {"status": run["status"], "finishedAt": iso(run["finished_at"]),
                 "dealCount": run["deal_count"], "note": run["note"]} if run else None
+    # AI 羊毛登记表：与工作台 loadAiModel 同字段同排序，全量导出
+    # （含 unusable，公开页头计数与「不用」标签按全量口径渲染）。
+    ai_items = [{
+        "id": r["id"], "name": r["name"], "quota": r["quota"],
+        "expiresNote": r["expires_note"], "status": r["status"],
+        "statusNote": r["status_note"], "category": r["category"],
+        "expiresAt": iso(r["expires_at"]), "cancelAction": r["cancel_action"],
+        "billingNote": r["billing_note"],
+    } for r in db.execute(
+        "SELECT * FROM ai_model_items ORDER BY sort_order, id")]
+    patrol = db.execute("SELECT * FROM ai_patrol LIMIT 1").fetchone()
+    ai_model = {"items": ai_items,
+                "patrol": {"lastPatrolDate": patrol["last_patrol_date"],
+                           "note": patrol["note"]} if patrol else None}
     data = {"pool": pool, "standing": standing, "traps": traps, "coverage": coverage,
-            "lastRun": last_run,
+            "lastRun": last_run, "aiModel": ai_model,
             "snapshotAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("window.YM_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n")
@@ -99,7 +116,7 @@ def main():
     if html_new != html:
         with open(index_path, "w", encoding="utf-8") as f:
             f.write(html_new)
-    print(f"exported pool={len(pool)} standing={len(standing)} traps={len(traps)} coverage={len(coverage)}")
+    print(f"exported pool={len(pool)} standing={len(standing)} traps={len(traps)} coverage={len(coverage)} aiModel={len(ai_items)}")
     if "--push" in sys.argv:
         env = dict(os.environ)
         # Absolute paths: ssh resolves ~ via passwd home (/root), not $HOME,
@@ -112,7 +129,9 @@ def main():
                                   f"-o ProxyCommand='python3 {REPO}/tools/ssh_proxy.py %h %p'")
         def git(*args):
             subprocess.run(["git", "-C", REPO, *args], check=True, env=env)
-        git("add", "assets/data.js", "index.html")
+        # tools/sync.py 一并提交：脚本口径改动须跟数据同轮上仓，
+        # 否则下一轮 30 分钟同步会按旧脚本把新字段冲掉。
+        git("add", "assets/data.js", "index.html", "tools/sync.py")
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Muse VM", "-c", "user.email=wyxwhj304605@gmail.com",
             "commit", "-m", f"data sync {stamp}")
